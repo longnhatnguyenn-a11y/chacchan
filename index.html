@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>SUP Manager</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body { font-family: Arial; background:#eef2f7; padding:20px;}
+.box { background:white; padding:15px; margin-bottom:15px; border-radius:10px;}
+input { padding:8px; margin:5px; border-radius:6px; border:1px solid #ccc;}
+button { padding:10px; margin:5px; border:none; border-radius:6px; background:#007bff; color:white;}
+table { width:100%; border-collapse:collapse;}
+th,td { border:1px solid #ddd; padding:8px; text-align:center;}
+.green { color:green; font-weight:bold;}
+.red { color:red; font-weight:bold;}
+</style>
+</head>
+
+<body>
+
+<h2>🏄 SUP Manager</h2>
+
+<div class="box">
+<h3>⚙️ Giá thuê</h3>
+Giá 1 giờ: <input id="priceHour" value="100000">
+Giá 30 phút: <input id="priceHalf" value="60000">
+</div>
+
+<div class="box">
+<input id="name" placeholder="Tên khách">
+<input id="sup" type="number" value="1">
+<button onclick="checkIn()">Check-in</button>
+<button onclick="resetDay()">Reset</button>
+</div>
+
+<div class="box">
+<h3>💸 Chi phí hôm nay</h3>
+<input id="cost">
+</div>
+
+<div class="box">
+<table>
+<tr>
+<th>Tên</th>
+<th>Thời gian</th>
+<th>Tiền</th>
+<th></th>
+</tr>
+<tbody id="list"></tbody>
+</table>
+
+<div id="revenue"></div>
+<div id="profit"></div>
+
+<button onclick="endDay()">📊 Kết thúc ngày</button>
+</div>
+
+<div class="box">
+<canvas id="chart"></canvas>
+</div>
+
+<script>
+let data = JSON.parse(localStorage.getItem("data")) || [];
+let history = JSON.parse(localStorage.getItem("history")) || [];
+
+function save(){
+  localStorage.setItem("data", JSON.stringify(data));
+  localStorage.setItem("history", JSON.stringify(history));
+}
+
+function getNum(id){
+  return Number(document.getElementById(id).value) || 0;
+}
+
+function checkIn(){
+  let name = document.getElementById("name").value;
+  let sup = getNum("sup");
+  if(!name) return alert("Nhập tên!");
+
+  data.push({name,sup,start:Date.now(),end:null,money:0});
+  save();
+  render();
+}
+
+function checkOut(i){
+  let c = data[i];
+  c.end = Date.now();
+
+  let minutes = (c.end - c.start)/60000;
+  let blocks = Math.ceil(minutes/30);
+
+  let priceHour = getNum("priceHour");
+  let priceHalf = getNum("priceHalf");
+
+  let money = (blocks==1)
+    ? priceHalf
+    : priceHalf + (blocks-1)*(priceHour/2);
+
+  let hours = minutes/60;
+
+  if(hours>=3) money*=0.85;
+  else if(hours>=2) money*=0.9;
+
+  c.money = Math.round(money*c.sup);
+  c.duration = hours.toFixed(2);
+
+  alert("Khách trả: "+c.money.toLocaleString()+" đ");
+
+  save();
+  render();
+}
+
+function resetDay(){
+  if(confirm("Xóa hết hôm nay?")){
+    data=[]; save(); render();
+  }
+}
+
+function endDay(){
+  let total = data.reduce((s,c)=>s+c.money,0);
+  let cost = getNum("cost");
+
+  history.push({
+    date:new Date().toLocaleDateString(),
+    profit: total-cost
+  });
+
+  data=[]; save();
+  render();
+  draw();
+}
+
+function render(){
+  let html="", total=0;
+
+  data.forEach((c,i)=>{
+    total+=c.money;
+
+    html+=`
+    <tr>
+      <td>${c.name}</td>
+      <td>${c.duration?c.duration+"h":"-"}</td>
+      <td>${c.money.toLocaleString()} đ</td>
+      <td>${!c.end?`<button onclick="checkOut(${i})">Out</button>`:""}</td>
+    </tr>`;
+  });
+
+  document.getElementById("list").innerHTML=html;
+
+  let cost = getNum("cost");
+  let profit = total-cost;
+
+  document.getElementById("revenue").innerHTML =
+    "💰 Doanh thu: <span class='green'>"+total.toLocaleString()+" đ</span>";
+
+  document.getElementById("profit").innerHTML =
+    "📈 Lợi nhuận: <span class='"+(profit>=0?"green":"red")+"'>"+profit.toLocaleString()+" đ</span>";
+}
+
+function draw(){
+  new Chart(document.getElementById("chart"),{
+    type:"bar",
+    data:{
+      labels: history.map(h=>h.date),
+      datasets:[{
+        label:"Lợi nhuận",
+        data: history.map(h=>h.profit)
+      }]
+    }
+  });
+}
+
+render();
+draw();
+</script>
+
+</body>
+</html>
